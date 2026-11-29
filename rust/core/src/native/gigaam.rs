@@ -241,21 +241,28 @@ pub struct GigaAm {
 }
 
 impl GigaAm {
-    pub fn load(model_path: &Path, vocab_path: &Path, vad_path: Option<&Path>, model_name: &str) -> anyhow::Result<GigaAm> {
+    pub fn load(model_path: &Path, vocab_path: &Path, vad_path: Option<&Path>, model_name: &str, gpu: bool) -> anyhow::Result<GigaAm> {
         let lib = super::lib_dir()?;
         super::init_onnx(&lib)?;
-        let threads = cpu_threads();
-        let session = Session::builder()?
-            .with_optimization_level(GraphOptimizationLevel::Level3)
-            .map_err(|e| anyhow::anyhow!("{e}"))?
-            .with_intra_threads(threads)
-            .map_err(|e| anyhow::anyhow!("{e}"))?
-            .with_inter_threads(1)
-            .map_err(|e| anyhow::anyhow!("{e}"))?
-            .with_memory_pattern(false)
-            .map_err(|e| anyhow::anyhow!("{e}"))?
-            .commit_from_file(model_path)
-            .map_err(|e| anyhow::anyhow!("cannot load {}: {e}", model_path.display()))?;
+        let use_gpu = super::use_gpu(gpu) && (super::backend() == super::Backend::Cuda || cfg!(windows));
+        let (session, device) = if use_gpu {
+            let dev = if super::backend() == super::Backend::Cuda { "cuda" } else { "directml" };
+            (super::session(model_path, true)?, dev.to_string())
+        } else {
+            let threads = cpu_threads();
+            let s = Session::builder()?
+                .with_optimization_level(GraphOptimizationLevel::Level3)
+                .map_err(|e| anyhow::anyhow!("{e}"))?
+                .with_intra_threads(threads)
+                .map_err(|e| anyhow::anyhow!("{e}"))?
+                .with_inter_threads(1)
+                .map_err(|e| anyhow::anyhow!("{e}"))?
+                .with_memory_pattern(false)
+                .map_err(|e| anyhow::anyhow!("{e}"))?
+                .commit_from_file(model_path)
+                .map_err(|e| anyhow::anyhow!("cannot load {}: {e}", model_path.display()))?;
+            (s, "cpu".to_string())
+        };
 
         let (tokens, blank_id) = load_vocab(vocab_path)?;
         let vad = vad_path.filter(|p| p.is_file()).and_then(|p| Vad::load(p).ok());
@@ -268,7 +275,7 @@ impl GigaAm {
             window: periodic_hann(),
             fb: htk_mel_basis(),
             model_name: model_name.to_string(),
-            device: "cpu".to_string(),
+            device,
         })
     }
 

@@ -863,12 +863,19 @@ struct Libs {
 async fn plan_libs_with(http: &reqwest::Client, plan: &mut Plan, tmp: &Path, lite: bool) -> anyhow::Result<Libs> {
     let p = platform()?;
     if lite {
-        let ort_spec = if cfg!(windows) {
-            format!("onnxruntime-directml=={ORT_DML}")
+        let mut wheels = vec![];
+        if native::backend() == native::Backend::Cuda {
+            for spec in WHEELS.iter().filter(|s| !s.starts_with("ctranslate2") && !s.starts_with("nvidia-cublas-cu12")) {
+                wheels.push(plan.archive(wheel_url(http, &expand(spec), p.wheel_tag).await?, tmp));
+            }
         } else {
-            format!("onnxruntime=={ORT}")
-        };
-        let wheels = vec![plan.archive(wheel_url(http, &ort_spec, p.wheel_tag).await?, tmp)];
+            let ort_spec = if cfg!(windows) {
+                format!("onnxruntime-directml=={ORT_DML}")
+            } else {
+                format!("onnxruntime=={ORT}")
+            };
+            wheels.push(plan.archive(wheel_url(http, &ort_spec, p.wheel_tag).await?, tmp));
+        }
         return Ok(Libs { llama: vec![], whisper: None, wheels, ct2_src: None, lite: true });
     }
     let llama = p

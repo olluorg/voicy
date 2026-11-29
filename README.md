@@ -171,7 +171,7 @@ docker run -d --name voicy-stt --cpus=1 --memory=800m -p 8080:8080 \
   ghcr.io/olluorg/voicy:stt-latest
 ```
 
-При первом старте скачивается ~230 МБ (`GigaAM-v3` INT8 + `Silero VAD` на CPU `onnxruntime`), пиковое потребление RAM — ~300–400 МБ, скорость на 1 потоке CPU — ~×4.5 быстрее реального времени. Без Docker: `voicy setup --stt-lite --yes` и запуск с `VOICY_MODE=stt STT_ENGINE=gigaam FORCE_CPU=1`. Для встраивания в другое Rust-приложение в крейте `voicy-core` доступен `Stt::load_gigaam`.
+При первом старте скачивается ~230 МБ (`GigaAM-v3` INT8 + `Silero VAD` на CPU `onnxruntime`), пиковое потребление RAM — ~300–400 МБ, скорость на 1 потоке CPU — ~×4.5 быстрее реального времени. Без Docker: `voicy setup --stt-lite --yes` и запуск с `VOICY_MODE=stt STT_ENGINE=gigaam` (на CPU — `FORCE_CPU=1`; на GPU `CUDA` и `DirectML` подхватываются автоматически, в том числе в полном образе `ghcr.io/olluorg/voicy:latest`). Для встраивания в другое Rust-приложение в крейте `voicy-core` доступен `Stt::load_gigaam`.
 
 Образ — Linux x86-64: бинарник на Rust и библиотеки его движков (CUDA 13,
 cuDNN, llama.cpp, CTranslate2, ONNX Runtime), без Python и torch. Хосту нужен

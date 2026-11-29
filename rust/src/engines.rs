@@ -196,7 +196,15 @@ fn stt_device(kind: &SttKind) -> String {
     match kind {
         SttKind::Ct2 { .. } => if native::use_cuda(wanted) { "cuda".into() } else { "cpu".into() },
         SttKind::Cpp { .. } => native::device_name(native::use_gpu(wanted)),
-        SttKind::GigaAm { .. } => "cpu".into(),
+        SttKind::GigaAm { .. } => {
+            if native::use_cuda(wanted) {
+                "cuda".into()
+            } else if cfg!(windows) && native::use_gpu(wanted) {
+                "directml".into()
+            } else {
+                "cpu".into()
+            }
+        }
     }
 }
 
@@ -272,7 +280,7 @@ impl NativeStt {
                     }
                     SttKind::Cpp { model, vad } => native::whisper::Whisper::load(&model, Some(vad), native::use_gpu(cfg.gpu)).map(SttModel::Cpp),
                     SttKind::GigaAm { model, vocab, vad } => {
-                        native::gigaam::GigaAm::load(&model, &vocab, Some(&vad), &name).map(SttModel::GigaAm)
+                        native::gigaam::GigaAm::load(&model, &vocab, Some(&vad), &name, cfg.gpu).map(SttModel::GigaAm)
                     }
                 })
                 .await

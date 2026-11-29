@@ -142,7 +142,7 @@ impl Stt {
     pub fn load(cfg: &SttConfig) -> anyhow::Result<Stt> {
         if std::env::var("STT_ENGINE").as_deref() == Ok("gigaam") {
             let name = std::env::var("STT_MODEL").ok().filter(|s| !s.is_empty());
-            return Self::load_gigaam(name.as_deref(), cfg.dir.clone(), cfg.vad.clone());
+            return Self::load_gigaam_with_gpu(name.as_deref(), cfg.dir.clone(), cfg.vad.clone(), cfg.gpu);
         }
         let models = crate::cache_dir().join("models");
         let dir = cfg.dir.clone().unwrap_or_else(|| models.join("whisper").join("faster-whisper-large-v3-turbo"));
@@ -151,8 +151,13 @@ impl Stt {
         Ok(Stt { engine: SttBackend::Whisper(FasterWhisper::load(&dir, vad.as_deref(), crate::native::use_cuda(cfg.gpu), cfg.compute_type.as_deref())?) })
     }
 
-    /// Load lightweight Russian GigaAM-v3 INT8 ONNX model on CPU (~295 MB peak RAM).
+    /// Load lightweight Russian GigaAM-v3 INT8 ONNX model (uses GPU if available unless FORCE_CPU=1).
     pub fn load_gigaam(model_name: Option<&str>, dir: Option<PathBuf>, vad: Option<PathBuf>) -> anyhow::Result<Stt> {
+        Self::load_gigaam_with_gpu(model_name, dir, vad, SttConfig::from_env().gpu)
+    }
+
+    /// Load lightweight Russian GigaAM-v3 INT8 ONNX model with explicit GPU toggle.
+    pub fn load_gigaam_with_gpu(model_name: Option<&str>, dir: Option<PathBuf>, vad: Option<PathBuf>, gpu: bool) -> anyhow::Result<Stt> {
         let name = model_name.unwrap_or("v3_e2e_ctc");
         let models = crate::cache_dir().join("models");
         let gdir = dir.unwrap_or_else(|| models.join("gigaam"));
@@ -161,7 +166,7 @@ impl Stt {
         let vocab = gdir.join(vocab_name);
         anyhow::ensure!(model.is_file() && vocab.is_file(), "no GigaAM model in {} — voicy setup --stt-lite", gdir.display());
         let vad = vad.or_else(|| Some(models.join("vad").join("silero_vad_v6.onnx")).filter(|p| p.is_file()));
-        Ok(Stt { engine: SttBackend::GigaAm(GigaAm::load(&model, &vocab, vad.as_deref(), name)?) })
+        Ok(Stt { engine: SttBackend::GigaAm(GigaAm::load(&model, &vocab, vad.as_deref(), name, gpu)?) })
     }
 
     pub fn device(&self) -> &str {
