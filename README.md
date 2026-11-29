@@ -161,6 +161,18 @@ docker compose up -d
 docker run -d --gpus all -p 8080:8080 -v voicy-models:/cache -v voicy-voices:/app/server/voices ghcr.io/olluorg/voicy:latest
 ```
 
+### Лёгкий STT-сервер на CPU (`GigaAM-v3 INT8`)
+
+Если нужно только распознавание русской речи на слабом VPS без GPU (от 1 vCPU и 800 МБ RAM), есть отдельный образ `stt-latest` ([`Dockerfile.stt`](Dockerfile.stt), [ADR 0028](docs/adr/0028-lightweight-russian-stt-on-cpu.md)):
+
+```bash
+docker run -d --name voicy-stt --cpus=1 --memory=800m -p 8080:8080 \
+  -v voicy-stt-cache:/cache \
+  ghcr.io/olluorg/voicy:stt-latest
+```
+
+При первом старте скачивается ~230 МБ (`GigaAM-v3` INT8 + `Silero VAD` на CPU `onnxruntime`), пиковое потребление RAM — ~300–400 МБ, скорость на 1 потоке CPU — ~×4.5 быстрее реального времени. Без Docker: `voicy setup --stt-lite --yes` и запуск с `VOICY_MODE=stt STT_ENGINE=gigaam FORCE_CPU=1`. Для встраивания в другое Rust-приложение в крейте `voicy-core` доступен `Stt::load_gigaam`.
+
 Образ — Linux x86-64: бинарник на Rust и библиотеки его движков (CUDA 13,
 cuDNN, llama.cpp, CTranslate2, ONNX Runtime), без Python и torch. Хосту нужен
 драйвер NVIDIA с поддержкой CUDA 13 — 580 или новее — и NVIDIA Container
@@ -294,7 +306,7 @@ uv pip install --python .venv torch torchaudio -r server/requirements.txt
 |---|---|---|---|
 | синтез | Qwen3-TTS 1.7B, в Rust-сервере — с ударениями по знаку | ESpeech RL-V2 (F5-TTS) | `TTS_ENGINE` |
 | ударения | RUAccent (в Rust-сервере, без Python) | — | `--no-stress` |
-| распознавание | Whisper large-v3-turbo (faster-whisper) | whisper.cpp — в Rust-сервере | `STT_ENGINE` |
+| распознавание | Whisper large-v3-turbo (faster-whisper) | `whisper.cpp`, `gigaam` (GigaAM-v3 INT8 на CPU) | `STT_ENGINE` |
 | конец реплики | Smart Turn v3 | — | `TURN_ENGINE` |
 | детектор голоса | Silero VAD | — | `VAD_ENGINE` |
 
